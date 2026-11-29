@@ -266,21 +266,85 @@ def looks_like_lotto_draw(item):
 
 def flatten_draws(data):
     """
-    Poimii arvonnat riippumatta siitä, ovatko ne suoraan listassa
-    vai jonkin API-vastauksen sisällä.
+    Poimii Veikkauksen Lotto-arvonnat.
 
-    Tämä on tarkoituksella hieman ylimitoitettu, jotta pieni muutos
-    Veikkauksen JSON-rakenteessa ei riko päivitystä.
+    Veikkauksen nykyinen/aiempi rakenne on tyypillisesti tämän tapainen:
+
+        [
+          {
+            "id": "...",
+            "drawTime": 1758395100000,
+            "results": [
+              {
+                "primary": [...],
+                "secondary": [...],
+                "tertiary": [...]
+              }
+            ]
+          }
+        ]
+
+    Eli päivämäärä ja ID ovat ylemmällä tasolla ja numerot
+    results[0]-tietueessa. Nämä yhdistetään tässä tarkoituksella.
     """
+
     draws = []
     seen = set()
 
-    for item in walk_dicts(data):
+    # Normalisoidaan ulompi lista.
+    if isinstance(data, list):
+        items = data
+
+    elif isinstance(data, dict):
+        items = (
+            data.get("draws")
+            or data.get("results")
+            or data.get("data")
+            or []
+        )
+
+        if isinstance(items, dict):
+            items = [items]
+
+    else:
+        return []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        # Vanhan Veikkaus API -rakenteen tapauksessa arvonnan
+        # metatiedot ovat tässä ja numerot results[0]:ssa.
+        result_items = item.get("results")
+
+        if isinstance(result_items, list) and result_items:
+            result = result_items[0]
+
+            if not isinstance(result, dict):
+                continue
+
+            merged = dict(item)
+            merged.update(result)
+
+            # results voi sisältää oman id:n, mutta ulomman tietueen
+            # id on yleensä arvonnan varsinainen tunnus.
+            if item.get("id") is not None:
+                merged["id"] = item.get("id")
+
+            if item.get("drawTime") is not None:
+                merged["drawTime"] = item.get("drawTime")
+
+            item = merged
+
+        # Joissakin vastauksissa arvonta voi olla suoraan tietueena.
         if not looks_like_lotto_draw(item):
             continue
 
         draw_time = find_draw_time(item)
-        primary = find_primary(item)
+        primary = sorted(set(find_primary(item)))
+
+        if len(primary) < 6:
+            continue
 
         try:
             date = (
@@ -297,18 +361,10 @@ def flatten_draws(data):
             )
             continue
 
-        primary = sorted(set(primary))
-
-        # Lotossa pitää olla seitsemän päänumeroa nykyisellä formaatilla,
-        # mutta historiallisesti kuusi riittää tunnistamiseen.
-        if len(primary) < 6:
-            continue
-
         secondary = find_secondary(item)
         tertiary = find_tertiary(item)
         draw_id = find_draw_id(item)
 
-        # Jos ID puuttuu, käytetään päivämäärää + numeroita yksilöintiin.
         fingerprint = (
             draw_id
             or f"{date}|{','.join(map(str, primary))}|"
