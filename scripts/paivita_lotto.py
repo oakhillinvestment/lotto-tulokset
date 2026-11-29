@@ -96,7 +96,31 @@ def fetch_week(year, week):
         with urllib.request.urlopen(req, timeout=30) as response:
             raw = response.read().decode("utf-8")
             print(f"  HTTP {response.status}, {len(raw)} tavua")
-            return json.loads(raw)
+            print(f"  Content-Type: {response.headers.get('Content-Type', '')}")
+
+            data = json.loads(raw)
+
+            # Jos parseri ei löydä arvontoja, tulostetaan vain JSON-rakenteen
+            # olennaiset avaimet. Näin nähdään heti, onko Veikkaus muuttanut
+            # rajapinnan rakennetta ilman että koko vastausta tarvitsee lokiin.
+            if isinstance(data, list):
+                print(f"  JSON: lista, {len(data)} alkiota")
+                if data and isinstance(data[0], dict):
+                    first = data[0]
+                    print(f"  Ensimmäisen alkion avaimet: {sorted(first.keys())}")
+                    results = first.get("results")
+                    if isinstance(results, list):
+                        print(f"  results: lista, {len(results)} alkiota")
+                        if results and isinstance(results[0], dict):
+                            print(f"  results[0] avaimet: {sorted(results[0].keys())}")
+                    elif results is not None:
+                        print(f"  results: {type(results).__name__}")
+            elif isinstance(data, dict):
+                print(f"  JSON: objekti, avaimet: {sorted(data.keys())}")
+            else:
+                print(f"  JSON: {type(data).__name__}")
+
+            return data
 
     except Exception as exc:
         raise RuntimeError(f"{type(exc).__name__}: {exc}") from exc
