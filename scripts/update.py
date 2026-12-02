@@ -77,9 +77,29 @@ def fetch_week(week):
         return json.loads(raw)
 
 
+def _number(value):
+    """Muunna Veikkauksen numerokenttä turvallisesti kokonaisluvuksi."""
+    if isinstance(value, bool):
+        return None
+
+    if isinstance(value, int):
+        return value
+
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+
+    if isinstance(value, str):
+        value = value.strip()
+        if value.isdigit():
+            return int(value)
+
+    return None
+
+
 def lotto_draws(data):
     """
-    Veikkauksen viikkorajapinnan rakenne on:
+    Veikkauksen viikkorajapinnan rakenne on yleensä:
+
     [
       {
         "id": "...",
@@ -88,11 +108,15 @@ def lotto_draws(data):
           {
             "primary": [...],
             "secondary": [...],
+            "tertiary": [...],
             "multiplier": ...
           }
         ]
       }
     ]
+
+    Numerot voivat tulla JSON:ssa kokonaislukuina tai merkkijonoina,
+    joten ne normalisoidaan ennen validointia.
     """
     if not isinstance(data, list):
         return []
@@ -113,28 +137,32 @@ def lotto_draws(data):
         if not isinstance(result, dict):
             continue
 
-        primary = result.get("primary", [])
-
-        if not isinstance(primary, list) or len(primary) != 7:
+        primary_raw = result.get("primary", [])
+        if not isinstance(primary_raw, list) or len(primary_raw) != 7:
             continue
 
-        if not all(
-            isinstance(number, (int, float))
-            and int(number) == number
-            and 1 <= int(number) <= 40
-            for number in primary
-        ):
+        primary = [_number(number) for number in primary_raw]
+
+        if any(number is None or not 1 <= number <= 40 for number in primary):
             continue
 
-        if len(set(int(number) for number in primary)) != 7:
+        if len(set(primary)) != 7:
             continue
+
+        secondary_raw = result.get("secondary") or []
+        secondary = (
+            [_number(number) if _number(number) is not None else number
+             for number in secondary_raw]
+            if isinstance(secondary_raw, list)
+            else secondary_raw
+        )
 
         draws.append(
             {
                 "id": str(item.get("id", "")).strip(),
                 "drawTime": item.get("drawTime"),
-                "primary": [int(number) for number in primary],
-                "secondary": result.get("secondary") or [],
+                "primary": primary,
+                "secondary": secondary,
                 "tuplaus": result.get("multiplier", ""),
             }
         )
