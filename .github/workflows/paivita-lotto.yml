@@ -5,7 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/paivita-lotto.yml"
-      - "scripts/paivita_lotto.py"
+      - "scripts/update.py"
   schedule:
     - cron: "15 20 * * 6"
     - cron: "15 21 * * 6"
@@ -16,27 +16,68 @@ permissions:
 jobs:
   paivita:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Paivita Lotto
-        run: python3 scripts/paivita_lotto.py
+        run: python3 scripts/update.py
 
       - name: Tarkista muutokset
         id: muutokset
         run: |
-          if git diff --quiet -- data/lotto.csv; then
+          if git diff --quiet -- data/lotto.csv data/latest.json; then
             echo "muuttui=false" >> "$GITHUB_OUTPUT"
           else
             echo "muuttui=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Tarkista CSV
+        if: steps.muutokset.outputs.muuttui == 'true'
+        run: |
+          python3 - <<'PY'
+          import csv
+
+          path = "data/lotto.csv"
+
+          with open(path, encoding="utf-8-sig", newline="") as f:
+              rows = list(csv.DictReader(f))
+
+          required = {
+              "pvm", "arvonta_id",
+              "n1", "n2", "n3", "n4", "n5", "n6", "n7",
+              "lisänumero", "tuplaus",
+          }
+
+          if not rows:
+              raise SystemExit("CSV on tyhjä.")
+
+          missing = required - set(rows[0].keys())
+          if missing:
+              raise SystemExit(
+                  "CSV:stä puuttuu sarakkeita: " + ", ".join(sorted(missing))
+              )
+
+          for row in rows:
+              numbers = [int(row[f"n{i}"]) for i in range(1, 8)]
+              if len(set(numbers)) != 7 or not all(1 <= n <= 40 for n in numbers):
+                  raise SystemExit(
+                      f"Virheellinen Lotto-rivi: {row.get('pvm')}"
+                  )
+
+          dates = [row["pvm"] for row in rows]
+          if dates != sorted(dates):
+              raise SystemExit("CSV ei ole aikajärjestyksessä.")
+
+          print(f"CSV OK: {len(rows)} arvontaa, viimeisin {dates[-1]}")
+          PY
 
       - name: Commit ja push
         if: steps.muutokset.outputs.muuttui == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/lotto.csv
+          git add data/lotto.csv data/latest.json
           git commit -m "Paivita Lottoarvonta"
           git push
