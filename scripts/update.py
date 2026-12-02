@@ -1,83 +1,178 @@
+#!/usr/bin/env python3
+
 import csv
 import json
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import requests
-import time
-
-BASE_URL = "https://www.veikkaus.fi/api/draw-results/v1/games/LOTTO/draws/by-week/{week}"
-
-HEADERS = {
-    "Accept": "application/json",
-    "User-Agent": "LottoTulosArkisto/1.0"
-}
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 CSV_PATH = DATA_DIR / "lotto.csv"
 LATEST_PATH = DATA_DIR / "latest.json"
 
-DATA_DIR.mkdir(exist_ok=True)
+API_TEMPLATE = (
+    "https://www.veikkaus.fi/api/draw-results/v1/games/LOTTO/"
+    "draws/by-week/{week}"
+)
 
-FETCH_HISTORY = False
+HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "LottoTulosArkisto/1.0",
+    "Accept-Language": "fi-FI,fi;q=0.9,en;q=0.8",
+    "Referer": "https://www.veikkaus.fi/",
+}
+
+FIELDNAMES = [
+    "pvm",
+    "arvonta_id",
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5",
+    "n6",
+    "n7",
+    "lisänumero",
+    "tuplaus",
+]
+
+HELSINKI = ZoneInfo("Europe/Helsinki")
+
+# Ensimmäisellä korjausajolla haetaan riittävän pitkä ikkuna,
+# jotta CSV:n väliin jääneet arvonnat saadaan varmasti kiinni.
+WEEKS_TO_FETCH = 8
 
 
 def current_weeks():
-    now = datetime.now(ZoneInfo("Europe/Helsinki"))
-    monday = now.date() - timedelta(days=now.weekday())
+    """Palauta viimeiset WEEKS_TO_FETCH ISO-viikkoa järjestyksessä."""
+    now = datetime.now(HELSINKI).date()
+    monday = now - timedelta(days=now.weekday())
 
-    if FETCH_HISTORY:
-        # Vuoden 2018 ensimmäisen ISO-viikon maanantai.
-        day = monday.replace(year=2018, month=1, day=1)
-    else:
-        day = monday - timedelta(days=7)
+    weeks = []
 
-    while day <= monday:
+    for offset in range(WEEKS_TO_FETCH):
+        day = monday - timedelta(days=7 * offset)
         year, week, _ = day.isocalendar()
-        yield f"{year}-W{week:02d}"
-        day += timedelta(days=7)
+        weeks.append(f"{year}-W{week:02d}")
+
+    return list(reversed(weeks))
+
 
 def fetch_week(week):
-    response = requests.get(
-        BASE_URL.format(week=week),
-        headers=HEADERS,
-        timeout=30
-    )
-    response.raise_for_status()
-    return response.json()
+    url = API_TEMPLATE.format(week=week)
+    print(f"Haetaan {week}: {url}", flush=True)
+
+    request = urllib.request.Request(url, headers=HEADERS)
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        raw = response.read().decode("utf-8")
+        print(
+            f"  HTTP {response.status}, {len(raw)} tavua, "
+            f"{response.headers.get('Content-Type', '')}",
+            flush=True,
+        )
+        return json.loads(raw)
+
 
 def lotto_draws(data):
+    """
+    Veikkauksen viikkorajapinnan rakenne on:
+    [
+      {
+        "id": "...",
+        "drawTime": 1758395100000,
+        "results": [
+          {
+            "primary": [...],
+            "secondary": [...],
+            "multiplier": ...
+          }
+        ]
+      }
+    ]
+    """
     if not isinstance(data, list):
         return []
 
-    return [
-        item for item in data
-        if item.get("gameName") == "LOTTO"
-        and item.get("results")
-    ]
+    draws = []
+
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+
+        results = item.get("results")
+
+        if not isinstance(results, list) or not results:
+            continue
+
+        result = results[0]
+
+        if not isinstance(result, dict):
+            continue
+
+        primary = result.get("primary", [])
+
+        if not isinstance(primary, list) or len(primary) != 7:
+            continue
+
+        if not all(
+            isinstance(number, (int, float))
+            and int(number) == number
+            and 1 <= int(number) <= 40
+            for number in primary
+        ):
+            continue
+
+        if len(set(int(number) for number in primary)) != 7:
+            continue
+
+        draws.append(
+            {
+                "id": str(item.get("id", "")).strip(),
+                "drawTime": item.get("drawTime"),
+                "primary": [int(number) for number in primary],
+                "secondary": result.get("secondary") or [],
+                "tuplaus": result.get("multiplier", ""),
+            }
+        )
+
+    return draws
+
 
 def parse_draw(draw):
-    result = draw["results"][0]
-    primary = result.get("primary", [])
-    secondary = result.get("secondary", [])
+    draw_time = draw.get("drawTime")
 
-    if len(primary) != 7:
+    if draw_time in (None, ""):
         return None
 
-    draw_time = draw.get("drawTime")
-    draw_date = (
-        datetime.fromtimestamp(
-            draw_time / 1000,
-            ZoneInfo("Europe/Helsinki")
+    try:
+        timestamp = float(draw_time)
+
+        # Veikkauksen drawTime on Unix-aika millisekunteina.
+        if timestamp > 10_000_000_000:
+            timestamp /= 1000
+
+        draw_date = datetime.fromtimestamp(
+            timestamp,
+            HELSINKI,
         ).date().isoformat()
-        if draw_time else ""
-    )
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+    primary = draw["primary"]
+    secondary = draw["secondary"]
+
+    if isinstance(secondary, list):
+        bonus = secondary[0] if secondary else ""
+    else:
+        bonus = secondary
 
     return {
         "pvm": draw_date,
-        "arvonta_id": str(draw.get("id", "")),
+        "arvonta_id": draw["id"],
         "n1": primary[0],
         "n2": primary[1],
         "n3": primary[2],
@@ -85,65 +180,161 @@ def parse_draw(draw):
         "n5": primary[4],
         "n6": primary[5],
         "n7": primary[6],
-        "lisänumero": secondary[0] if secondary else "",
-        "tuplaus": result.get("multiplier", ""),
+        "lisänumero": bonus,
+        "tuplaus": draw["tuplaus"],
     }
+
 
 def load_existing():
     if not CSV_PATH.exists():
         return []
 
     with CSV_PATH.open("r", encoding="utf-8-sig", newline="") as file:
-        return list(csv.DictReader(file))
+        reader = csv.DictReader(file)
+        return list(reader)
+
 
 def save_csv(rows):
-    fieldnames = [
-        "pvm", "arvonta_id",
-        "n1", "n2", "n3", "n4", "n5", "n6", "n7",
-        "lisänumero", "tuplaus"
-    ]
-
     rows = sorted(
         rows,
-        key=lambda row: (row["pvm"], int(row["arvonta_id"]))
+        key=lambda row: (
+            str(row.get("pvm", "")),
+            str(row.get("arvonta_id", "")),
+        ),
     )
 
-    with CSV_PATH.open("w", encoding="utf-8-sig", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=fieldnames)
+    temp_path = CSV_PATH.with_suffix(".csv.tmp")
+
+    with temp_path.open(
+        "w",
+        encoding="utf-8-sig",
+        newline="",
+    ) as file:
+        writer = csv.DictWriter(
+            file,
+            fieldnames=FIELDNAMES,
+            extrasaction="ignore",
+        )
         writer.writeheader()
         writer.writerows(rows)
 
-def save_latest(latest):
+    temp_path.replace(CSV_PATH)
+
+
+def save_latest(rows):
+    latest = max(
+        rows,
+        key=lambda row: (
+            str(row.get("pvm", "")),
+            str(row.get("arvonta_id", "")),
+        ),
+    )
+
     with LATEST_PATH.open("w", encoding="utf-8") as file:
         json.dump(latest, file, ensure_ascii=False, indent=2)
 
-existing = load_existing()
-existing_ids = {row["arvonta_id"] for row in existing}
+    return latest
 
-for week in current_weeks():
-    print(f"Haetaan {week}", flush=True)
-    time.sleep(1)
 
-    for draw in lotto_draws(fetch_week(week)):
-        parsed = parse_draw(draw)
+def main():
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-        if parsed and parsed["arvonta_id"] not in existing_ids:
-            existing.append(parsed)
-            existing_ids.add(parsed["arvonta_id"])
+    existing = load_existing()
 
-if not existing:
-    raise SystemExit("Ei Lotto-tuloksia tallennettavana.")
+    existing_ids = {
+        str(row.get("arvonta_id", "")).strip()
+        for row in existing
+        if str(row.get("arvonta_id", "")).strip()
+    }
 
-save_csv(existing)
+    existing_fingerprints = {
+        (
+            str(row.get("pvm", "")).strip(),
+            tuple(
+                str(row.get(f"n{i}", "")).strip()
+                for i in range(1, 8)
+            ),
+        )
+        for row in existing
+    }
 
-latest = max(
-    existing,
-    key=lambda row: (row["pvm"], int(row["arvonta_id"]))
-)
+    new_rows = []
 
-save_latest(latest)
+    for week in current_weeks():
+        try:
+            data = fetch_week(week)
+            draws = lotto_draws(data)
+            print(f"  Löytyi {len(draws)} Lotto-arvontaa.", flush=True)
 
-print(
-    f"Päivitetty: {latest['pvm']} — "
-    f"{', '.join(latest[f'n{i}'] for i in range(1, 8))}"
-)
+        except Exception as exc:
+            print(
+                f"  Viikkohaku epäonnistui: {type(exc).__name__}: {exc}",
+                flush=True,
+            )
+            continue
+
+        for draw in draws:
+            row = parse_draw(draw)
+
+            if row is None:
+                continue
+
+            if row["arvonta_id"] and row["arvonta_id"] in existing_ids:
+                continue
+
+            fingerprint = (
+                row["pvm"],
+                tuple(str(row[f"n{i}"]) for i in range(1, 8)),
+            )
+
+            if fingerprint in existing_fingerprints:
+                continue
+
+            new_rows.append(row)
+
+            if row["arvonta_id"]:
+                existing_ids.add(row["arvonta_id"])
+
+            existing_fingerprints.add(fingerprint)
+
+    all_rows = existing + new_rows
+
+    if not all_rows:
+        raise SystemExit("Ei Lotto-tuloksia tallennettavana.")
+
+    all_rows.sort(
+        key=lambda row: (
+            str(row.get("pvm", "")),
+            str(row.get("arvonta_id", "")),
+        )
+    )
+
+    save_csv(all_rows)
+    latest = save_latest(all_rows)
+
+    if new_rows:
+        print()
+        print(f"Lisättiin {len(new_rows)} uusi Lotto-arvontaa:", flush=True)
+
+        for row in sorted(new_rows, key=lambda r: r["pvm"]):
+            numbers = ", ".join(
+                str(row[f"n{i}"])
+                for i in range(1, 8)
+            )
+            print(
+                f"  {row['pvm']} — {numbers} "
+                f"(ID {row['arvonta_id']})",
+                flush=True,
+            )
+    else:
+        print("Ei uusia Lotto-arvontoja.", flush=True)
+
+    print(
+        f"Viimeisin tulos: {latest['pvm']} — "
+        f"{', '.join(str(latest[f'n{i}']) for i in range(1, 8))}",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
