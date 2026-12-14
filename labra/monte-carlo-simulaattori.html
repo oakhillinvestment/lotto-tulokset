@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loton Monte Carlo -simulaattori – Lottoarkiston Labra</title>
+  <meta name="description" content="Simuloi 7/40-loton arvontoja 1 000–5 000 000 kierroksen otoksilla. Tutki osumajakaumia ja vertaa niitä teoreettisiin todennäköisyyksiin Lottoarkiston Labran simulaattorissa.">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            lotto: {
+              gold: '#F59E0B',
+              amber: '#D97706',
+              dark: '#0F172A',
+              card: '#1E293B',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Lottopallon 3D-henkinen varjostus */
+    .lotto-ball {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .lotto-ball:active {
+      transform: scale(0.92);
+    }
+    .lotto-ball-selected {
+      background: radial-gradient(circle at 30% 30%, #fbbf24, #d97706);
+      color: #ffffff;
+      border-color: #b45309;
+      box-shadow: 0 4px 10px -1px rgba(217, 119, 6, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+      transform: scale(1.04);
+    }
+    .lotto-ball-unselected {
+      background: radial-gradient(circle at 30% 30%, #ffffff, #f1f5f9);
+      color: #1e293b;
+      border-color: #cbd5e1;
+    }
+    .lotto-ball-unselected:hover {
+      border-color: #f59e0b;
+      background: #fffbeb;
+    }
+    /* Palkkien sulava animaatio */
+    .bar-fill {
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-amber-950">
+
+  <!-- Yläpalkki -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-amber-500/20 shrink-0">
+          7/40
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Loton Monte Carlo -simulaattori</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Testaa omaa riviäsi tuhansissa tai miljoonissa simuloiduissa arvonnoissa</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+        <a href="./" class="text-xs font-semibold text-slate-300 hover:text-white underline underline-offset-4">← Takaisin Labraan</a>
+        <div class="inline-flex items-center gap-2 text-xs font-medium bg-slate-800/90 text-amber-300 px-3 py-1.5 rounded-full border border-slate-700">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Suora laskenta selaimessa
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Pääsisältö -->
+  <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Ilmoitusalue (korvaa alert-ikkunat) -->
+    <div id="toast-box" class="hidden rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between transition-all" role="alert">
+      <span id="toast-message"></span>
+      <button type="button" onclick="hideToast()" class="ml-4 text-xs font-bold opacity-70 hover:opacity-100 px-2 py-1 rounded">Sulje</button>
+    </div>
+
+    <!-- Yläosan 2-palstainen ohjausnäkymä -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Vasen palsta: Numeroruudukko (7/12) -->
+      <section class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">1. Valitse 7 numeroa</h2>
+              <p class="text-xs sm:text-sm text-slate-500">Klikkaa palloja väliltä 1–40 tai arvo satunnainen rivi.</p>
+            </div>
+            <span id="selection-counter" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+              Valittu: 0 / 7
+            </span>
+          </div>
+
+          <!-- Numeropallot 1–40 -->
+          <div id="number-grid" class="grid grid-cols-5 sm:grid-cols-8 gap-2 sm:gap-2.5 my-4" aria-label="Lottopallot 1–40">
+            <!-- Luodaan JavaScriptillä -->
+          </div>
+        </div>
+
+        <!-- Valittu rivi + pikapainikkeet -->
+        <div class="pt-4 border-t border-slate-100 space-y-4">
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Oma rivisi:</span>
+            <div id="selected-row-preview" class="flex flex-wrap items-center gap-1.5 min-h-[34px]">
+              <span class="text-xs text-slate-400 italic">Ei vielä valittuja numeroita</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" id="btn-quick-pick"
+              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-[0.99] transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Arvo pikapeli
+            </button>
+            <button type="button" id="btn-clear"
+              class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/70 active:scale-[0.99] transition cursor-pointer">
+              Tyhjennä
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Oikea palsta: Simulaation asetukset ja käynnistys (5/12) -->
+      <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 flex flex-col justify-between">
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">2. Asetukset ja simulointi</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Valitse, kuinka monta viikoittaista arvontaa tietokone simuloi.</p>
+          </div>
+
+          <!-- Kierrosmäärän valinta -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Simuloitavien arvontojen määrä
+            </label>
+            <div id="round-options" class="grid grid-cols-1 gap-2">
+              <!-- Valintapainikkeet täytetään/hallitaan JS:llä -->
+            </div>
+          </div>
+
+          <!-- Aikavastaavuuden infokortti -->
+          <div class="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3.5 text-xs text-amber-950 space-y-1">
+            <div class="font-semibold flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Aikaperspektiivi</span>
+            </div>
+            <p id="years-explanation" class="text-amber-900/90 leading-relaxed">
+              100 000 arvontaa vastaa noin <strong>1 923 vuoden</strong> viikoittaista pelaamista (52 kierrosta vuodessa).
+            </p>
+          </div>
+        </div>
+
+        <!-- Käynnistyspainike ja edistymispalkki -->
+        <div class="pt-5 mt-5 border-t border-slate-100 space-y-3">
+          <button type="button" id="btn-run-sim"
+            class="w-full py-3.5 px-5 rounded-xl font-bold text-base text-white bg-gradient-to-r from-slate-900 to-slate-800 hover:from-amber-600 hover:to-amber-500 shadow-md hover:shadow-lg active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="btn-run-text">Käynnistä Monte Carlo -simulaatio</span>
+          </button>
+
+          <!-- Edistymispalkki -->
+          <div id="progress-container" class="hidden space-y-1.5">
+            <div class="flex justify-between text-xs font-medium text-slate-600">
+              <span id="progress-label">Simuloidaan arvontoja...</span>
+              <span id="progress-percent">0 %</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+              <div id="progress-bar" class="h-full bg-amber-500 rounded-full transition-all duration-75" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Tulokset-osio (näkyy kun simulaatio on ajettu) -->
+    <section id="results-section" class="hidden space-y-6">
+
+      <!-- Ylätason nostokortit -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        <!-- Kortti 1: Paras osuma -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-600">Paras osuma</span>
+            <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">★</span>
+          </div>
+          <div>
+            <div id="best-hit-title" class="text-2xl font-extrabold text-slate-900">–</div>
+            <p id="best-hit-desc" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">–</p>
+          </div>
+        </div>
+
+        <!-- Kortti 2: Voitolliset kierrokset -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Voitolliset kierrokset</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">%</span>
+          </div>
+          <div>
+            <div id="winning-rounds-count" class="text-2xl font-extrabold text-slate-900">–</div>
+            <p id="winning-rounds-desc" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">–</p>
+          </div>
+        </div>
+
+        <!-- Kortti 3: Arvioitu taloudellinen tulos -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Arvioitu saldo (1 € / rivi)</span>
+            <span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm">€</span>
+          </div>
+          <div>
+            <div id="net-balance" class="text-2xl font-extrabold text-slate-900">–</div>
+            <p id="financial-detail" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">–</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visuaalinen jakauma ja tarkka taulukko -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Visuaalinen vaakapalkkikaavio (5/12) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+          <div class="mb-4">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Osumajakauma (kaikki kierrokset)</h3>
+            <p class="text-xs text-slate-500">Kuinka monta päänumeroa osui riviisi yksittäisellä kierroksella.</p>
+          </div>
+          <div id="distribution-bars" class="space-y-3.5">
+            <!-- Palkit luodaan dynaamisesti -->
+          </div>
+          <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span id="sim-speed-info">Laskenta-aika: – ms</span>
+            <span id="sim-total-info">Kierroksia: –</span>
+          </div>
+        </div>
+
+        <!-- Voittoluokkataulukko (7/12) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 overflow-hidden">
+          <div class="mb-4">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Voittoluokat ja vertailu teoriaan</h3>
+            <p class="text-xs text-slate-500">Toteutuneet osumat verrattuna 7/40-loton matemaattiseen odotukseen.</p>
+          </div>
+
+          <div class="overflow-x-auto -mx-5 sm:mx-0">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold">
+                  <th class="py-2.5 px-3 sm:px-4 rounded-tl-lg">Tulos</th>
+                  <th class="py-2.5 px-3 text-right">Osumat</th>
+                  <th class="py-2.5 px-3 text-right">Toteutunut</th>
+                  <th class="py-2.5 px-3 text-right">Teoria (1 : X)</th>
+                  <th class="py-2.5 px-3 sm:px-4 text-right rounded-tr-lg">Arvioitu voitto</th>
+                </tr>
+              </thead>
+              <tbody id="results-table-body" class="divide-y divide-slate-100">
+                <!-- Taulukon rivit luodaan JS:llä -->
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-400 leading-relaxed">
+            * Taloudellisessa laskelmassa käytetään havainnollistavia keskimääräisiä kiinteitä esimerkkivoittoja (7 oikein: 2 500 000 €, 6+1: 80 000 €, 6: 2 000 €, 5: 50 €, 4: 10 €, 3+1: 2 €). Oikeassa lotossa voittosummat vaihtelevat kierroksen vaihdon ja voittajien määrän mukaan.
+          </p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Tietolaatikko alareunassa -->
+    <footer class="bg-slate-900 text-slate-300 rounded-2xl p-5 sm:p-6 border border-slate-800 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs sm:text-sm leading-relaxed">
+        <div>
+          <h3 class="text-white font-bold text-sm sm:text-base mb-1.5 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            Miten Monte Carlo -simulaattori toimii?
+          </h3>
+          <p class="text-slate-400">
+            Jokaisella simuloidulla kierroksella tietokone sekoittaa 40 numeroa (Fisher–Yates-algoritmilla), nostaa 7 päänumeroa ja 1 lisänumeron sekä vertaa niitä valitsemaasi riviin. <strong>Suurten lukujen lain</strong> mukaisesti kierrosmäärän kasvaessa toteutuneet osumasuhteet lähestyvät tarkkoja matemaattisia todennäköisyyksiä.
+          </p>
+        </div>
+        <div>
+          <h3 class="text-white font-bold text-sm sm:text-base mb-1.5 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            Miksi jokainen rivi on yhtä todennäköinen?
+          </h3>
+          <p class="text-slate-400">
+            7/40-lotossa erilaisia 7 numeron yhdistelmiä on tasan <strong>18 643 560</strong>. Koska pallot eivät muista edellisiä arvontoja, suoralla rivillä <code class="text-amber-300">1–7</code> on täsmälleen sama 1 : 18 643 560 todennäköisyys voittaa päävoitto kuin millä tahansa satunnaisesti arvotulla rivillä.
+          </p>
+        </div>
+      </div>
+      <p class="mt-5 pt-4 border-t border-slate-700 text-xs text-slate-400 leading-relaxed">Lottoarkiston Labran viihteellinen tutkimustyökalu. Simulaatio havainnollistaa satunnaisuutta eikä ennusta tulevia arvontoja. Taloudellinen saldo perustuu kiinteisiin esimerkkivoittoihin, ei todellisiin tai luvattuihin voittosummiin. <a href="./" class="text-amber-300 underline underline-offset-2">Takaisin Labran etusivulle</a>.</p>
+    </footer>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VAKIOT JA TEOREETTISET TODENNÄKÖISYYDET (7/40 LOTTO)
+    // =========================================================================
+    const TOTAL_NUMBERS = 40;
+    const PICK_COUNT = 7;
+    const TOTAL_COMBINATIONS = 18643560; // C(40, 7)
+
+    // Kierrosvaihtoehdot
+    const ROUND_CHOICES = [
+      { count: 1000, label: '1 000 arvontaa', years: 19 },
+      { count: 10000, label: '10 000 arvontaa', years: 192 },
+      { count: 100000, label: '100 000 arvontaa', years: 1923 },
+      { count: 1000000, label: '1 000 000 arvontaa', years: 19231 },
+      { count: 5000000, label: '5 000 000 arvontaa', years: 96154 }
+    ];
+
+    // Teoreettiset todennäköisyydet ja esimerkkivoitot
+    // Kombinaatiot 33 muusta numerosta:
+    // 7 oikein: C(7,7) = 1 -> 1 : 18 643 560
+    // 6+1 oikein: C(7,6)*1 = 7 -> 1 : 2 663 366
+    // 6 oikein: C(7,6)*32 = 224 -> 1 : 83 230
+    // 5 oikein: C(7,5)*C(33,2) = 21 * 528 = 11 088 -> 1 : 1 681 (huom: ilman 5+1 erottelua, Suomessa 5 oikein sis. 5+1)
+    // 4 oikein: C(7,4)*C(33,3) = 35 * 5456 = 190 960 -> 1 : 97.6
+    // 3+1 oikein: C(7,3)*C(32,3)*1 = 35 * 4960 = 173 600 -> 1 : 107.4
+    const PRIZE_TIERS = [
+      { id: '7',   name: '7 oikein',     theoRatio: 18643560, payout: 2500000, isWin: true,  highlight: true },
+      { id: '6+1', name: '6 + 1 oikein', theoRatio: 2663366,  payout: 80000,   isWin: true,  highlight: true },
+      { id: '6',   name: '6 oikein',     theoRatio: 83230,    payout: 2000,    isWin: true,  highlight: true },
+      { id: '5',   name: '5 oikein',     theoRatio: 1681,     payout: 50,      isWin: true,  highlight: false },
+      { id: '4',   name: '4 oikein',     theoRatio: 98,       payout: 10,      isWin: true,  highlight: false },
+      { id: '3+1', name: '3 + 1 oikein', theoRatio: 107,      payout: 2,       isWin: true,  highlight: false },
+      { id: '0-3', name: 'Ei voittoa (0–3 oikein)', theoRatio: 1.02, payout: 0, isWin: false, highlight: false }
+    ];
+
+    // =========================================================================
+    // 2. SOVELLUKSEN TILA
+    // =========================================================================
+    let selectedNumbers = new Set();
+    let selectedRounds = 100000;
+    let isRunning = false;
+
+    // DOM-elementit
+    const numberGridEl = document.getElementById('number-grid');
+    const selectionCounterEl = document.getElementById('selection-counter');
+    const selectedRowPreviewEl = document.getElementById('selected-row-preview');
+    const roundOptionsEl = document.getElementById('round-options');
+    const yearsExplanationEl = document.getElementById('years-explanation');
+    const btnQuickPick = document.getElementById('btn-quick-pick');
+    const btnClear = document.getElementById('btn-clear');
+    const btnRunSim = document.getElementById('btn-run-sim');
+    const btnRunText = document.getElementById('btn-run-text');
+    const progressContainer = document.getElementById('progress-container');
+    const progressBar = document.getElementById('progress-bar');
+    const progressPercent = document.getElementById('progress-percent');
+    const progressLabel = document.getElementById('progress-label');
+    const resultsSection = document.getElementById('results-section');
+    const toastBox = document.getElementById('toast-box');
+    const toastMessage = document.getElementById('toast-message');
+
+    // =========================================================================
+    // 3. APUFUNKTIOT (MUOTOILU JA ILMOITUKSET)
+    // =========================================================================
+    function formatNumber(num) {
+      return Math.round(num).toLocaleString('fi-FI');
+    }
+
+    function formatCurrency(amount) {
+      const sign = amount < 0 ? '−' : (amount > 0 ? '+' : '');
+      return `${sign}${Math.abs(Math.round(amount)).toLocaleString('fi-FI')} €`;
+    }
+
+    function showToast(msg, type = 'warning') {
+      toastMessage.textContent = msg;
+      toastBox.classList.remove('hidden', 'bg-amber-50', 'border-amber-300', 'text-amber-900', 'bg-rose-50', 'border-rose-300', 'text-rose-900');
+      if (type === 'error') {
+        toastBox.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-900');
+      } else {
+        toastBox.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-900');
+      }
+    }
+
+    function hideToast() {
+      toastBox.classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 4. KÄYTTÖLIITTYMÄN ALUSTUS JA PÄIVITYS
+    // =========================================================================
+    function initGrid() {
+      numberGridEl.innerHTML = '';
+      for (let i = 1; i <= TOTAL_NUMBERS; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.num = i;
+        btn.textContent = i;
+        btn.className = 'lotto-ball lotto-ball-unselected w-full aspect-square max-w-[52px] mx-auto rounded-full border-2 font-bold text-sm sm:text-base flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400';
+        btn.addEventListener('click', () => toggleNumber(i));
+        numberGridEl.appendChild(btn);
+      }
+    }
+
+    function initRoundOptions() {
+      roundOptionsEl.innerHTML = '';
+      ROUND_CHOICES.forEach(choice => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.rounds = choice.count;
+        btn.className = 'round-choice-btn w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between transition cursor-pointer';
+        btn.innerHTML = `
+          <span class="font-semibold text-sm">${choice.label}</span>
+          <span class="text-xs opacity-75">≈ ${formatNumber(choice.years)} v</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (isRunning) return;
+          selectedRounds = choice.count;
+          updateRoundSelectionUI();
+        });
+        roundOptionsEl.appendChild(btn);
+      });
+      updateRoundSelectionUI();
+    }
+
+    function updateRoundSelectionUI() {
+      const buttons = roundOptionsEl.querySelectorAll('.round-choice-btn');
+      buttons.forEach(btn => {
+        const val = Number(btn.dataset.rounds);
+        if (val === selectedRounds) {
+          btn.className = 'round-choice-btn w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-500 bg-amber-50/80 text-slate-900 text-left flex items-center justify-between transition cursor-pointer shadow-xs';
+        } else {
+          btn.className = 'round-choice-btn w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-left flex items-center justify-between transition cursor-pointer';
+        }
+      });
+
+      const currentChoice = ROUND_CHOICES.find(c => c.count === selectedRounds);
+      if (currentChoice) {
+        yearsExplanationEl.innerHTML = `<strong>${currentChoice.label}</strong> vastaa noin <strong>${formatNumber(currentChoice.years)} vuoden</strong> viikoittaista pelaamista (52 kierrosta vuodessa).`;
+      }
+    }
+
+    function toggleNumber(num) {
+      if (isRunning) return;
+      hideToast();
+
+      if (selectedNumbers.has(num)) {
+        selectedNumbers.delete(num);
+      } else {
+        if (selectedNumbers.size >= PICK_COUNT) {
+          showToast('Voit valita enintään 7 numeroa. Poista ensin jokin numero tai paina Tyhjennä.');
+          return;
+        }
+        selectedNumbers.add(num);
+      }
+      updateGridUI();
+    }
+
+    function pickRandomRow() {
+      if (isRunning) return;
+      hideToast();
+      selectedNumbers.clear();
+      while (selectedNumbers.size < PICK_COUNT) {
+        const rand = Math.floor(Math.random() * TOTAL_NUMBERS) + 1;
+        selectedNumbers.add(rand);
+      }
+      updateGridUI();
+    }
+
+    function clearRow() {
+      if (isRunning) return;
+      hideToast();
+      selectedNumbers.clear();
+      updateGridUI();
+    }
+
+    function updateGridUI() {
+      const buttons = numberGridEl.querySelectorAll('button');
+      buttons.forEach(btn => {
+        const num = Number(btn.dataset.num);
+        if (selectedNumbers.has(num)) {
+          btn.classList.remove('lotto-ball-unselected');
+          btn.classList.add('lotto-ball-selected');
+        } else {
+          btn.classList.remove('lotto-ball-selected');
+          btn.classList.add('lotto-ball-unselected');
+        }
+      });
+
+      // Päivitä laskuri
+      const count = selectedNumbers.size;
+      selectionCounterEl.textContent = `Valittu: ${count} / ${PICK_COUNT}`;
+      if (count === PICK_COUNT) {
+        selectionCounterEl.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+      } else {
+        selectionCounterEl.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200';
+      }
+
+      // Päivitä esikatselupallot
+      const sorted = Array.from(selectedNumbers).sort((a, b) => a - b);
+      if (sorted.length === 0) {
+        selectedRowPreviewEl.innerHTML = '<span class="text-xs text-slate-400 italic">Ei vielä valittuja numeroita</span>';
+      } else {
+        selectedRowPreviewEl.innerHTML = sorted.map(n => `
+          <span class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white font-bold text-xs flex items-center justify-center shadow-xs border border-amber-700/30">
+            ${n}
+          </span>
+        `).join('');
+      }
+    }
+
+    // =========================================================================
+    // 5. NOPEA MONTE CARLO -SIMULAATIO (CHUNKED ASYNC + LUT/BITMASK)
+    // =========================================================================
+    async function runSimulation() {
+      if (isRunning) return;
+
+      if (selectedNumbers.size !== PICK_COUNT) {
+        showToast(`Valitse ensin täsmälleen 7 numeroa (valittuna nyt ${selectedNumbers.size} / 7), tai paina "Arvo pikapeli".`, 'error');
+        return;
+      }
+
+      hideToast();
+      isRunning = true;
+      btnRunSim.disabled = true;
+      btnQuickPick.disabled = true;
+      btnClear.disabled = true;
+      btnRunText.textContent = 'Simuloidaan...';
+      progressContainer.classList.remove('hidden');
+      progressBar.style.width = '0%';
+      progressPercent.textContent = '0 %';
+
+      const totalRounds = selectedRounds;
+      const startTime = performance.now();
+
+      // Käytetään nopeaa hakutaulukkoa (Uint8Array[41]), jossa käyttäjän valitsemat numerot = 1
+      const userPickLookup = new Uint8Array(TOTAL_NUMBERS + 1);
+      selectedNumbers.forEach(num => {
+        userPickLookup[num] = 1;
+      });
+
+      // Luodaan 40 pallon pakka osittaista Fisher–Yates-sekoitusta varten
+      // (riittää sekoittaa 8 ensimmäistä palloa: 7 päänumeroa + 1 lisänumero!)
+      const deck = new Uint8Array(TOTAL_NUMBERS);
+      for (let i = 0; i < TOTAL_NUMBERS; i++) {
+        deck[i] = i + 1;
+      }
+
+      // Laskurit voittoluokille ja päänumeroiden osumajakaumalle (0..7)
+      const tierCounts = {
+        '7': 0,
+        '6+1': 0,
+        '6': 0,
+        '5': 0,
+        '4': 0,
+        '3+1': 0,
+        '0-3': 0
+      };
+      const mainHitDistribution = new Uint32Array(8); // indeksit 0..7
+
+      // Paras osuma -seuranta (pisteytysjärjestys: 7 > 6+1 > 6 > 5 > 4 > 3+1 > 3 > 2 > 1 > 0)
+      let bestScore = -1;
+      let bestLabel = '0 oikein';
+      let bestRound = 1;
+
+      const CHUNK_SIZE = 250000; // 250k kierrosta per animaatiokehys -> sulava UI
+      let completed = 0;
+
+      function processChunk() {
+        const target = Math.min(completed + CHUNK_SIZE, totalRounds);
+
+        for (let r = completed + 1; r <= target; r++) {
+          // Osittainen Fisher–Yates: arvotaan vain 8 ensimmäistä paikkaa (0..6 päänumerot, 7 lisänumero)
+          let mainMatches = 0;
+          for (let i = 0; i < 8; i++) {
+            const j = i + ((Math.random() * (TOTAL_NUMBERS - i)) | 0);
+            const picked = deck[j];
+            deck[j] = deck[i];
+            deck[i] = picked;
+
+            if (i < 7) {
+              mainMatches += userPickLookup[picked];
+            } else {
+              // 8. nostettu pallo on lisänumero
+              const bonusMatch = userPickLookup[picked];
+              mainHitDistribution[mainMatches]++;
+
+              // Luokitellaan tulos
+              let score = mainMatches * 2;
+              if (mainMatches === 7) {
+                tierCounts['7']++;
+                score = 100;
+                if (score > bestScore) { bestScore = score; bestLabel = '7 oikein (Päävoitto!)'; bestRound = r; }
+              } else if (mainMatches === 6) {
+                if (bonusMatch) {
+                  tierCounts['6+1']++;
+                  score = 90;
+                  if (score > bestScore) { bestScore = score; bestLabel = '6 + 1 oikein'; bestRound = r; }
+                } else {
+                  tierCounts['6']++;
+                  score = 80;
+                  if (score > bestScore) { bestScore = score; bestLabel = '6 oikein'; bestRound = r; }
+                }
+              } else if (mainMatches === 5) {
+                tierCounts['5']++;
+                score = 70;
+                if (score > bestScore) { bestScore = score; bestLabel = '5 oikein'; bestRound = r; }
+              } else if (mainMatches === 4) {
+                tierCounts['4']++;
+                score = 60;
+                if (score > bestScore) { bestScore = score; bestLabel = '4 oikein'; bestRound = r; }
+              } else if (mainMatches === 3 && bonusMatch) {
+                tierCounts['3+1']++;
+                score = 50;
+                if (score > bestScore) { bestScore = score; bestLabel = '3 + 1 oikein'; bestRound = r; }
+              } else {
+                tierCounts['0-3']++;
+                if (score > bestScore) { bestScore = score; bestLabel = `${mainMatches} oikein`; bestRound = r; }
+              }
+            }
+          }
+        }
+
+        completed = target;
+        const pct = Math.round((completed / totalRounds) * 100);
+        progressBar.style.width = `${pct}%`;
+        progressPercent.textContent = `${pct} %`;
+        progressLabel.textContent = `Simuloitu ${formatNumber(completed)} / ${formatNumber(totalRounds)} arvontaa...`;
+
+        if (completed < totalRounds) {
+          requestAnimationFrame(processChunk);
+        } else {
+          const elapsedMs = Math.max(1, Math.round(performance.now() - startTime));
+          finishSimulation(totalRounds, tierCounts, mainHitDistribution, bestLabel, bestRound, elapsedMs);
+        }
+      }
+
+      // Käynnistetään ensimmäinen erä pienellä viiveellä, jotta UI ehtii piirtää lataustilan
+      requestAnimationFrame(processChunk);
+    }
+
+    // =========================================================================
+    // 6. TULOSTEN PÄIVITYS KÄYTTÖLIITTYMÄÄN
+    // =========================================================================
+    function finishSimulation(totalRounds, tierCounts, mainHitDistribution, bestLabel, bestRound, elapsedMs) {
+      isRunning = false;
+      btnRunSim.disabled = false;
+      btnQuickPick.disabled = false;
+      btnClear.disabled = false;
+      btnRunText.textContent = 'Aja simulaatio uudelleen';
+
+      resultsSection.classList.remove('hidden');
+
+      // 1. Paras osuma -kortti
+      const yearsToBest = (bestRound / 52).toFixed(1).replace('.', ',');
+      const yearsInt = Math.round(bestRound / 52);
+      const timeText = yearsInt >= 2
+        ? `noin <strong>${formatNumber(yearsInt)} vuoden</strong>`
+        : `noin <strong>${yearsToBest} vuoden</strong>`;
+
+      document.getElementById('best-hit-title').textContent = bestLabel;
+      document.getElementById('best-hit-desc').innerHTML =
+        `Ensimmäisen kerran kierroksella <strong>#${formatNumber(bestRound)}</strong>, mikä vastaa ${timeText} viikoittaista pelaamista.`;
+
+      // 2. Voitolliset kierrokset -kortti
+      const winningRounds = totalRounds - tierCounts['0-3'];
+      const winPct = ((winningRounds / totalRounds) * 100).toFixed(2).replace('.', ',');
+      const winRatio = winningRounds > 0 ? Math.round(totalRounds / winningRounds) : '–';
+
+      document.getElementById('winning-rounds-count').textContent = `${formatNumber(winningRounds)} kpl (${winPct} %)`;
+      document.getElementById('winning-rounds-desc').innerHTML =
+        winningRounds > 0
+          ? `Voitto osui keskimäärin <strong>1 : ${formatNumber(winRatio)}</strong> kierroksella (teoria: n. 1 : 51).`
+          : `Yhtään voittoluokkaa ei osunut tällä kierrosmäärällä.`;
+
+      // 3. Taloudellinen yhteenveto
+      const ticketCost = totalRounds * 1; // 1,00 € / rivi
+      let totalWinnings = 0;
+      PRIZE_TIERS.forEach(tier => {
+        totalWinnings += tierCounts[tier.id] * tier.payout;
+      });
+      const net = totalWinnings - ticketCost;
+      const returnPct = ((totalWinnings / ticketCost) * 100).toFixed(1).replace('.', ',');
+
+      const netEl = document.getElementById('net-balance');
+      netEl.textContent = formatCurrency(net);
+      netEl.className = `text-2xl font-extrabold ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+
+      document.getElementById('financial-detail').innerHTML =
+        `Pelattu: <strong>${formatNumber(ticketCost)} €</strong> · Voitot: <strong>${formatNumber(totalWinnings)} €</strong> (palautus ${returnPct} %).`;
+
+      // 4. Visuaalinen jakauma (0..7 päänumeroa)
+      const barsContainer = document.getElementById('distribution-bars');
+      barsContainer.innerHTML = '';
+      let maxCount = 1;
+      for (let i = 0; i <= 7; i++) {
+        if (mainHitDistribution[i] > maxCount) maxCount = mainHitDistribution[i];
+      }
+
+      for (let i = 0; i <= 7; i++) {
+        const count = mainHitDistribution[i];
+        const pct = ((count / totalRounds) * 100);
+        const pctFormatted = pct < 0.01 && count > 0 ? '< 0,01' : pct.toFixed(2).replace('.', ',');
+        // Käytetään suhteellista leveyttä (vähintään 2 % jos osumia > 0, jotta harvinaisetkin näkyvät)
+        const barWidth = count === 0 ? 0 : Math.max(2, Math.round((count / maxCount) * 100));
+        const isHighHit = i >= 4;
+
+        const row = document.createElement('div');
+        row.className = 'space-y-1';
+        row.innerHTML = `
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold ${isHighHit ? 'text-amber-700' : 'text-slate-700'}">${i} päänumeroa oikein</span>
+            <span class="text-slate-600 font-medium">${formatNumber(count)} kpl <span class="text-slate-400">(${pctFormatted} %)</span></span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="bar-fill h-full rounded-full ${isHighHit ? 'bg-amber-500' : 'bg-slate-600'}" style="width: ${barWidth}%"></div>
+          </div>
+        `;
+        barsContainer.appendChild(row);
+      }
+
+      document.getElementById('sim-speed-info').textContent = `Laskenta-aika: ${formatNumber(elapsedMs)} ms`;
+      document.getElementById('sim-total-info').textContent = `Kierroksia: ${formatNumber(totalRounds)}`;
+
+      // 5. Voittoluokkataulukko
+      const tbody = document.getElementById('results-table-body');
+      tbody.innerHTML = '';
+
+      PRIZE_TIERS.forEach(tier => {
+        const hits = tierCounts[tier.id];
+        const actualRatioText = hits > 0
+          ? `1 : ${formatNumber(Math.round(totalRounds / hits))}`
+          : '0 osumaa';
+        const tierWinSum = hits * tier.payout;
+
+        const tr = document.createElement('tr');
+        tr.className = tier.highlight && hits > 0
+          ? 'bg-amber-50/70 font-medium'
+          : (tier.isWin ? 'hover:bg-slate-50/80' : 'text-slate-400 bg-slate-50/30');
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 sm:px-4 font-semibold ${tier.highlight && hits > 0 ? 'text-amber-800' : (tier.isWin ? 'text-slate-800' : 'text-slate-500')}">
+            ${tier.name}
+          </td>
+          <td class="py-2.5 px-3 text-right font-bold ${hits > 0 && tier.isWin ? 'text-slate-900' : ''}">
+            ${formatNumber(hits)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-xs">
+            ${actualRatioText}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-xs text-slate-500">
+            1 : ${formatNumber(tier.theoRatio)}
+          </td>
+          <td class="py-2.5 px-3 sm:px-4 text-right font-semibold ${tierWinSum > 0 ? 'text-emerald-700' : ''}">
+            ${tier.isWin ? `${formatNumber(tierWinSum)} €` : '–'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Vieritetään tulokset sulavasti näkyviin mobiilissa/pienellä ruudulla
+      resultsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // =========================================================================
+    // 7. TAPAHTUMAKUUNTELIJAT JA ALOITUSRIVI
+    // =========================================================================
+    btnQuickPick.addEventListener('click', pickRandomRow);
+    btnClear.addEventListener('click', clearRow);
+    btnRunSim.addEventListener('click', runSimulation);
+
+    // Alustetaan näkymä ja arvotaan valmiiksi yksi pikapelirivi kokeilun helpottamiseksi
+    initGrid();
+    initRoundOptions();
+    pickRandomRow();
+  </script>
+</body>
+</html>
