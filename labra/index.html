@@ -3,77 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lottoarkiston Labra</title>
-  <meta name="description" content="Lottoarkiston Labra tutkii Lottoa hieman tavallista epätavallisemmista näkökulmista.">
-  <link rel="stylesheet" href="../assets/style.css">
+  <title>Lottoarkiston Laboratorio – tutkimuksia numeroiden tuntemattomista ilmiöistä</title>
+  <meta name="description" content="Lottoarkiston Laboratorio tutkii numeroiden värähtelyä, unia, kollektiivista numerotietoisuutta ja muita ilmiöitä, joita ei vielä täysin ymmärretä.">
+  <link rel="stylesheet" href="../assets/style.css?v=8">
   <style>
-    .labra-hero{margin-bottom:1.5rem}.labra-kicker{font-weight:700;color:#526276;margin-bottom:1rem}
-    .labra-article{max-width:850px}.labra-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:1.2rem 0 1.5rem}
-    .labra-stat{border:1px solid var(--border,#dce3ec);border-radius:14px;padding:1rem;background:var(--surface,#fff)}
-    .labra-stat strong{display:block;font-size:1.35rem}.labra-stat span{color:#526276;font-size:.9rem}
-    .labra-note{border-left:4px solid #205ac8;padding:.8rem 1rem;margin:1.3rem 0;background:rgba(32,90,200,.06)}
-    .labra-footer-note{margin-top:1.5rem;font-size:.9rem;color:#526276}
-    @media(max-width:620px){.labra-data{grid-template-columns:1fr}}
+    .labra-hero{padding:clamp(1.5rem,4vw,3rem);background:linear-gradient(135deg,#101827,#26354a);color:#fff;border-radius:20px;margin:1.5rem 0 2rem;overflow:hidden}
+    .labra-hero .eyebrow{letter-spacing:.12em;text-transform:uppercase;font-size:.78rem;font-weight:800;color:#a8c8ff}
+    .labra-hero h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;max-width:780px;margin:.5rem 0 1rem}
+    .labra-hero p{max-width:720px;color:#e0e8f3;font-size:1.08rem}
+    .labra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1.2rem;margin:1.5rem 0}
+    .labra-card{border:1px solid var(--border,#dce3ec);border-radius:16px;padding:1.2rem;background:var(--surface,#fff)}
+    .labra-card h2,.labra-card h3{margin-top:.2rem}
+    .labra-tag{display:inline-block;font-size:.78rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#526276}
+    .labra-link{display:inline-block;margin-top:.5rem;font-weight:800}
+    .labra-disclaimer{font-size:.88rem;color:#596579;border-left:4px solid #8795a8;padding:.8rem 1rem;margin:2rem 0}
+    .labra-hero-art{font-size:4rem;float:right;margin:0 0 1rem 1rem}
   </style>
 </head>
 <body>
 <a class="skip-link" href="#paasisalto">Siirry sisältöön</a>
 <header class="site-header"><div class="container">
-  <a class="site-name" href="../" aria-label="Lottoarkiston etusivu">Lottoarkisto</a>
+  <a class="site-name" href="../">Lottoarkisto</a>
   <p>Lottohistorian tutkimiseen ja kokeiluun.</p>
   <nav class="site-nav" aria-label="Sivuston osiot">
-    <a href="../">Tarkista rivi</a><a href="./">🧪 Lottoarkiston Labra</a>
+    <a href="../">Tarkista rivi</a>
+    <a href="./" aria-current="page">🧪 Lottoarkiston Laboratorio</a>
   </nav>
 </div></header>
-
 <main id="paasisalto" class="container">
-<section class="intro labra-hero" aria-labelledby="labra-otsikko">
-  <p class="labra-kicker">🧪 Lottoarkiston Labra</p>
-  <h1 id="labra-otsikko">Lottoarkiston Labra perustetaan</h1>
-  <p>Lottoarvontojen tutkiminen on tähän asti keskittynyt lähinnä siihen, mitä arvonnoissa on tapahtunut. Labran tavoitteena on selvittää, mitä kaikkea niiden ympärillä on mahdollisesti tapahtunut.</p>
-</section>
+  <section class="labra-hero">
+    <div class="labra-hero-art" aria-hidden="true">🧪</div>
+    <p class="eyebrow">Erillinen tutkimusyksikkö · Perustettu epäilyttävän uteliaisuuden vuoksi</p>
+    <h1>Lottoarkiston Laboratorio</h1>
+    <p>Täällä tutkitaan numeroiden käyttäytymistä, värähtelyä, unia ja kollektiivista tietoisuutta. Kaikkea ei vielä ymmärretä. Osa ilmiöistä on niin tuoreita, ettei niille ole edes kunnollista mittayksikköä.</p>
+  </section>
 
-<article class="card labra-article">
-<h2>Ensimmäinen tutkimusvaihe käynnistyy</h2>
+  <section aria-labelledby="uusin-otsikko">
+    <p class="labra-tag">Tuorein tutkimus</p>
+    <h2 id="uusin-otsikko">Laboratorion tutkimukset</h2>
+    <div class="labra-grid">
+      <article class="labra-card">
+        <p class="labra-tag">Erikoistutkimus · Foliosuojaus käytössä</p>
+        <h3>Veikkauksen palvelimet ylikuormittuivat – oliko syynä numeroiden kollektiivinen värähtely?</h3>
+        <p>Ennätyspotti, yhteinen numerotietoisuus ja tuhannet samanaikaiset rivintarkistajat. Laboratorio selvittää, voiko digitaalisen kuormituksen taustalla olla myös numeerista resonanssia.</p>
+        <p><a class="labra-link" href="veikkauksen-numeroresonanssi.html">Lue tutkimus →</a></p>
+      </article>
+      <article class="labra-card">
+        <p class="labra-tag">Tutkimusohjelma</p>
+        <h3>Numeroiden esiintyminen unissa</h3>
+        <p>Voiko unessa nähty numerosarja olla muutakin kuin aamulla unohtuva mielikuva? Laboratorio valmistelee havaintoaineiston keräämistä.</p>
+        <p><span class="labra-tag">Aineistonkeruu suunnitteilla</span></p>
+      </article>
+      <article class="labra-card">
+        <p class="labra-tag">Perustutkimus</p>
+        <h3>Foliohattufysiikan perusteet</h3>
+        <p>Alumiinifolion mahdollinen rooli yksilöllisen numerotietoisuuden suojaamisessa on edelleen aktiivisen tutkimuksen kohteena.</p>
+        <p><span class="labra-tag">Menetelmät arvioinnissa</span></p>
+      </article>
+    </div>
+  </section>
 
-<p>Lottoarkiston yhteyteen on perustettu tutkimusyksikkö, jonka tehtävänä on tarkastella Lottoarvontoja tavallista perusteellisemmin. Tutkimusaineisto kattaa tällä hetkellä 2 968 arvontaa: 2 448 historiallista arvontaa vuosilta 1971–2017 ja 520 uudempaa arvontaa vuodesta 2018 alkaen. Tutkimuksessa ei tässä vaiheessa pyritä ennustamaan seuraavia numeroita, vaan selvittämään, löytyykö pitkistä aikasarjoista sellaisia ilmiöitä, joita tavallinen osumatarkastelu ei paljasta.</p>
+  <section class="labra-card" aria-labelledby="tutkijaryhma">
+    <h2 id="tutkijaryhma">Tutkimusryhmän periaatteet</h2>
+    <p>Laboratorio suhtautuu havaintoihin vakavasti, vaikka kaikki havainnot eivät suhtautuisi laboratorioon samalla tavalla.</p>
+    <p><strong>Emme väitä olevamme oikeassa. Olemme vain varautuneet siihen, että muut ovat väärässä.</strong></p>
+  </section>
 
-<div class="labra-data">
-<div class="labra-stat"><strong>2 448</strong><span>yksilöityä arvontaa vuosilta 1971–2017</span></div>
-<div class="labra-stat"><strong>55 vuotta</strong><span>koko tutkimusaineiston aikajänne</span></div>
-<div class="labra-stat"><strong>2 968</strong><span>arvontaa yhteensä tähän asti</span></div>
-</div>
-
-<p>Historiallinen aineisto on käsitelty erillisenä, koska Lotto on muuttunut vuosien aikana. Vanhassa aineistossa on myös arvontoja, joissa käytössä oli kuusi päänumeroa. Vuodesta 2018 alkaen tutkimuksessa käytetään uudempaa aineistoa omana kokonaisuutenaan. Uudessa aineistossa on tällä hetkellä 520 arvontaa, joten kokonaisaineisto ulottuu 55 vuoden ajalle.</p>
-
-<h3>Tutkimusmenetelmät</h3>
-
-<p>Ensimmäisessä vaiheessa tutkitaan numeroiden esiintymistiheyksiä, peräkkäisten arvontojen välisiä muutoksia, numeroparien esiintymistä sekä jakaumien poikkeamia. Lisäksi aineistolle voidaan suorittaa aikasarja-analyysiä ja Monte Carlo -simulaatioita.</p>
-
-<p>Menetelmävalikoimaa ei ole vielä lopullisesti rajattu. Tutkimusryhmä on pitänyt tärkeänä, että myös sellaiset menetelmät otetaan huomioon, joita ei välttämättä ole aiemmin pidetty tarpeellisina Lottoaineiston analysoinnissa.</p>
-
-<div class="labra-note"><strong>Alustava havainto:</strong> aineistossa esiintyy vaihtelua. Tutkimusryhmän mukaan tämä on erittäin kiinnostavaa, vaikka tilastotieteilijän mukaan kyse saattaa olla yksinkertaisesti satunnaisvaihtelusta.</div>
-
-<h3>Rahoitus on vielä avoin kysymys</h3>
-
-<p>Labran perustamiseen ei ole tällä hetkellä käytettävissä varsinaista tutkimusrahoitusta. Alustavissa keskusteluissa on kuitenkin ollut mukana sekä rahoittajia että pankkimaailman edustajia. Suhtautuminen hankkeeseen on ollut vaihtelevaa, eikä tutkimusryhmän mukaan sen kansainvälisiä mahdollisuuksia ole vielä täysin ymmärretty. Edelläkävijöitä ja visionäärejä ei aina ole helppo ymmärtää ennen kuin tulokset ovat nähtävissä.</p>
-
-<p>HalpaaOn.com myönsi tutkimuksen alkuvaiheeseen 50 euron käynnistysrahoituksen. Lisärahoitusta ei ole toistaiseksi luvattu. Yhteistyötä HalpaaOn.comin kanssa kuitenkin jatketaan, ja tutkimuksen edetessä pyritään löytämään myös uusia käytännön tapoja hyödyntää syntyvää tietoa ja tutkimusideoita.</p>
-
-<p>Tutkimusryhmän mukaan yhteistyö HalpaaOn.comin kanssa jatkuu myös tutkimuksen edetessä. Yhteistyön kautta on tarkoitus pitää yhteys käytännön kokeiluihin ja tulevan tuotevalikoiman kehittämiseen.</p>
-
-<h3>Mitä seuraavaksi?</h3>
-
-<p>Seuraavassa vaiheessa laboratorio alkaa tutkia, voidaanko Lottoarvonnan toimintaa mallintaa nykyistä tarkemmin. Ensin tarkastellaan itse numeroiden käyttäytymistä ja värähtelyä. Sen jälkeen tutkimusryhmä siirtyy mahdollisesti arvontaprosessin fyysisiin ominaisuuksiin.</p>
-
-<p>Tutkimussuunnitelman yksityiskohtia ei tässä vaiheessa haluta paljastaa, koska osa menetelmistä on vielä kesken ja osa on tutkimusryhmän mukaan niin lupaavia, että niiden julkistamista täytyy harkita tarkoin.</p>
-
-<p><strong>Kannattaahan sitä kokeilla.</strong></p>
-
-<p class="labra-footer-note">Lottoarkiston Labra on Lottoarkiston viihteellinen ja pseudotieteellinen osio. Labran tutkimukset, menetelmät ja johtopäätökset eivät vaikuta Lottoarvonnan virallisiin todennäköisyyksiin eivätkä ennusta tulevia tuloksia.</p>
-</article>
+  <p class="labra-disclaimer">Lottoarkiston Laboratorio on viihteellinen ja pseudotieteellinen osio. Sen hypoteesit eivät ole tieteellisesti vahvistettuja, eivät vaikuta arvontojen todennäköisyyksiin eivätkä ennusta tulevia tuloksia. Varsinaisen Lottoarkiston tilastot ja rivintarkistustoiminnot ovat erillinen palvelu.</p>
 </main>
-
-<footer class="site-footer"><div class="container"><p>Lottoarkisto – riippumaton tulosarkisto.</p><a href="../">Takaisin Lottoarkistoon</a></div></footer>
+<footer class="site-footer"><div class="container"><p>Lottoarkiston Laboratorio – tutkimme sitä, minkä muut kuittaavat sattumana.</p><a href="../">Takaisin Lottoarkistoon</a></div></footer>
 </body>
 </html>
